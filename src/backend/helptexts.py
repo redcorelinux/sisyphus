@@ -82,10 +82,12 @@ Options:\n
   --ask/--no-ask  Ask for user confirmation to proceed.\n
   --ebuild        Upgrade source packages.\n
   --verifysig     Verify binary packages signatures.\n
+  --keepgoing     Continue as much as possible after an error.\n
   \n
 Examples:\n
   sisyphus upgrade --ask\n
   sisyphus upgrade --ebuild\n
+  sisyphus upgrade --keepgoing\n
 """
 
 SPMSYNC = """Sync Sisyphus DB with Portage DB.

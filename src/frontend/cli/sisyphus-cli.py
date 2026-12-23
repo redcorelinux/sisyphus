@@ -164,10 +164,13 @@ def upgrade(
         ask: bool = typer.Option(True),
         ebuild: bool = typer.Option(
             lambda: sisyphus.getenv.system_branch() == "next", "--ebuild"),
-        verifysig: bool = typer.Option(lambda: sisyphus.getenv.system_branch() == "master", "--verifysig")):
+        verifysig: bool = typer.Option(
+            lambda: sisyphus.getenv.system_branch() == "master", "--verifysig"),
+        keepgoing: bool = typer.Option(False, "--keepgoing")):
     sisyphus.devbranch.start(quiet=False)
     sisyphus.sysupgrade.start(ask=ask, ebuild=ebuild,
-                              verifysig=verifysig, gfx_ui=False)
+                              verifysig=verifysig, gfx_ui=False,
+                              keepgoing=keepgoing)
 
 
 @app.command("spmsync", help=sisyphus.helptexts.SPMSYNC)

@@ -52,9 +52,11 @@ def sigint_handler(signal, frame):
 signal.signal(signal.SIGINT, sigint_handler)
 
 
-def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False):
+def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False, keepgoing=False):
     go_args = ['--quiet', '--verbose', '--update', '--deep', '--newuse',
                '--backtrack=100', '--with-bdeps=y', '--misspell-suggestion=n', '--fuzzy-search=n']
+    if keepgoing:
+        go_args.append('--keep-going')
     nogo_args = ['--quiet', '--update', '--deep', '--newuse', '--pretend', '--getbinpkg',
                  '--rebuilt-binaries', '--backtrack=100', '--with-bdeps=y', '--misspell-suggestion=n', '--fuzzy-search=n',]
     if not sisyphus.checkenv.root():
