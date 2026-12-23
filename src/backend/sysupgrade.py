@@ -6,6 +6,8 @@ import fcntl
 import io
 import os
 import pickle
+import portage
+import portage._sets
 import selectors
 import signal
 import subprocess
@@ -52,6 +54,17 @@ def sigint_handler(signal, frame):
 signal.signal(signal.SIGINT, sigint_handler)
 
 
+def deselect_world_atoms(atoms):
+    trees = portage.create_trees()
+    root_config = trees[portage.root]
+    setconfig = portage._sets.load_default_config(
+        root_config["vartree"].settings, root_config
+    )
+    world_set = setconfig.getSets()["selected"]
+    for atom in atoms:
+        world_set.remove(atom)
+
+
 def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False, keepgoing=False):
     go_args = ['--quiet', '--verbose', '--update', '--deep', '--newuse',
                '--backtrack=100', '--with-bdeps=y', '--misspell-suggestion=n', '--fuzzy-search=n']
@@ -70,8 +83,42 @@ def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False, keepgoing=Fals
             sisyphus.syncall.start(verifysig=verifysig, gfx_ui=False)
             sisyphus.depsolve.start()
 
-        bin_list, src_list, is_missing, is_vague, need_cfg = pickle.load(
+        bin_list, src_list, is_missing, is_vague, need_cfg, unavailable = pickle.load(
             open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_worlddeps.pickle"), "rb"))
+
+        if unavailable:
+            if gfx_ui:
+                print(
+                    f"\nUnavailable/Masked packages found in @world: {', '.join(unavailable)}\n"
+                    "Please deselect them manually via 'emerge --deselect' and try again."
+                )
+                for i in range(15, 0, -1):
+                    print(f"Killing application in : {i} seconds!")
+                    time.sleep(1)
+                os.kill(os.getpid(), signal.SIGTERM)
+            else:
+                print(
+                    f"{Fore.YELLOW}{Style.BRIGHT}\nThe following packages in @world are unavailable or masked:\n{Style.RESET_ALL}"
+                )
+                for atom in unavailable:
+                    print(f"  {Fore.RED}{atom}{Style.RESET_ALL}")
+                while True:
+                    user_input = input(
+                        f"{Fore.WHITE}{Style.BRIGHT}\nDeselect them from @world and continue?{Style.RESET_ALL} "
+                        f"[{Fore.GREEN}{Style.BRIGHT}Yes{Style.RESET_ALL}/{Fore.RED}{Style.BRIGHT}No{Style.RESET_ALL}] "
+                    )
+                    if user_input.lower() in ['yes', 'y', '']:
+                        deselect_world_atoms(unavailable)
+                        sisyphus.depsolve.start()
+                        bin_list, src_list, is_missing, is_vague, need_cfg, unavailable = pickle.load(
+                            open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_worlddeps.pickle"), "rb"))
+                        break
+                    elif user_input.lower() in ['no', 'n']:
+                        return
+                    else:
+                        print(
+                            f"\nApologies, the response '{user_input}' was not recognized.\n")
+                        continue
 
     if need_cfg != 0:  # catch aliens
         p_exe = subprocess.Popen(['emerge'] + nogo_args + ['@world'])

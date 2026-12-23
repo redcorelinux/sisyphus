@@ -3,6 +3,8 @@
 import animation
 import os
 import pickle
+import portage
+import portage._sets
 import re
 import signal
 import subprocess
@@ -17,15 +19,73 @@ def sigint_handler(signal, frame):
 signal.signal(signal.SIGINT, sigint_handler)
 
 
+def get_portage_context():
+    trees = portage.create_trees()
+    root_config = trees[portage.root]
+    portdb = root_config["porttree"].dbapi
+    bintree = root_config["bintree"]
+    bintree.populate(getbinpkgs=True)
+    bindb = bintree.dbapi
+    return trees, root_config, portdb, bindb
+
+
+def get_unavailable_world_atoms(trees, root_config, portdb, bindb):
+    setconfig = portage._sets.load_default_config(
+        root_config["vartree"].settings, root_config
+    )
+    world_atoms = setconfig.getSetAtoms("world")
+
+    unavailable = []
+    for atom in sorted(world_atoms, key=str):
+        visible_ebuilds = portdb.xmatch("match-visible", atom)
+        visible_binpkgs = bindb.match(atom)
+        if not visible_ebuilds and not visible_binpkgs:
+            unavailable.append(str(atom))
+
+    return unavailable
+
+
+def check_pkgs(pkgname, portdb, bindb):
+    is_missing = 0
+    is_vague = 0
+
+    for pkg in pkgname:
+        try:
+            portdb.xmatch("match-all", pkg)
+            bindb.match(pkg)
+        except portage.exception.AmbiguousPackageName:
+            is_vague = 1
+            continue
+        except portage.exception.InvalidAtom:
+            is_missing = 1
+            continue
+
+        visible_ebuilds = portdb.xmatch("match-visible", pkg)
+        visible_binpkgs = bindb.match(pkg)
+        if not visible_ebuilds and not visible_binpkgs:
+            is_missing = 1
+
+    return is_missing, is_vague
+
+
 @animation.wait('resolving dependencies')
 def start(pkgname=None, nodeps=False, onlydeps=False):
     bin_list = []
     src_list = []
-    is_missing = []
-    is_vague = int()
-    need_cfg = int()
+    is_missing = 0
+    is_vague = 0
+    need_cfg = 0
+    unavailable = []
+
+    trees, root_config, portdb, bindb = get_portage_context()
 
     if pkgname:
+        is_missing, is_vague = check_pkgs(pkgname, portdb, bindb)
+        if is_missing or is_vague:
+            pickle.dump([bin_list, src_list, is_missing, is_vague, need_cfg], open(
+                os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgdeps.pickle"), "wb"))
+            return
+
         args = ['--quiet', '--pretend', '--getbinpkg', '--rebuilt-binaries',
                 '--misspell-suggestion=n', '--fuzzy-search=n'] + list(pkgname)
         if nodeps:
@@ -36,6 +96,8 @@ def start(pkgname=None, nodeps=False, onlydeps=False):
         if onlydeps:
             args.append('--onlydeps')
     else:
+        unavailable = get_unavailable_world_atoms(
+            trees, root_config, portdb, bindb)
         args = ['--quiet', '--update', '--deep', '--newuse', '--pretend', '--getbinpkg', '--rebuilt-binaries',
                 '--backtrack=100', '--with-bdeps=y', '--misspell-suggestion=n', '--fuzzy-search=n', '@world']
 
@@ -49,36 +111,11 @@ def start(pkgname=None, nodeps=False, onlydeps=False):
         stderr_lines = stderr.decode('utf-8').splitlines()
         combined_output = stdout_lines + stderr_lines
 
-        ambiguous_patterns = [
-            r"short ebuild name",
-            r"is ambiguous",
-        ]
-
         config_patterns = [
             r"The following .* changes are necessary to proceed",
             r"REQUIRED_USE flag constraints are unsatisfied",
             r"masked packages.*required to complete your request"
         ]
-
-        pkg_missing_patterns = [
-            r"no ebuilds.*satisfy"
-        ]
-
-        if pkgname:
-            is_missing = int(any(
-                any(re.search(p, line) for p in pkg_missing_patterns)
-                for line in combined_output
-            ))
-        else:
-            is_missing = 0
-
-        if pkgname:
-            is_vague = int(any(
-                any(re.search(p, line) for p in ambiguous_patterns)
-                for line in combined_output
-            ))
-        else:
-            is_vague = 0
 
         need_cfg = int(any(
             any(re.search(p, line) for p in config_patterns)
@@ -98,7 +135,7 @@ def start(pkgname=None, nodeps=False, onlydeps=False):
             pickle.dump([bin_list, src_list, is_missing, is_vague, need_cfg], open(
                 os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgdeps.pickle"), "wb"))
         else:
-            pickle.dump([bin_list, src_list, is_missing, is_vague, need_cfg], open(
+            pickle.dump([bin_list, src_list, is_missing, is_vague, need_cfg, unavailable], open(
                 os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_worlddeps.pickle"), "wb"))
     except KeyboardInterrupt:
         p_exe.terminate()
