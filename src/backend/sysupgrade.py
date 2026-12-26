@@ -6,8 +6,6 @@ import fcntl
 import io
 import os
 import pickle
-import portage
-import portage._sets
 import selectors
 import signal
 import subprocess
@@ -18,6 +16,7 @@ import sisyphus.colsview
 import sisyphus.depsolve
 import sisyphus.dlbinpkg
 import sisyphus.getfs
+import sisyphus.portageapi
 import sisyphus.syncdb
 import sisyphus.syncall
 import sisyphus.verifysig
@@ -52,17 +51,6 @@ def sigint_handler(signal, frame):
 
 
 signal.signal(signal.SIGINT, sigint_handler)
-
-
-def deselect_world_atoms(atoms):
-    trees = portage.create_trees()
-    root_config = trees[portage.root]
-    setconfig = portage._sets.load_default_config(
-        root_config["vartree"].settings, root_config
-    )
-    world_set = setconfig.getSets()["selected"]
-    for atom in atoms:
-        world_set.remove(atom)
 
 
 def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False, keepgoing=False):
@@ -108,7 +96,7 @@ def start(ask=False, ebuild=False, verifysig=False, gfx_ui=False, keepgoing=Fals
                         f"[{Fore.GREEN}{Style.BRIGHT}Yes{Style.RESET_ALL}/{Fore.RED}{Style.BRIGHT}No{Style.RESET_ALL}] "
                     )
                     if user_input.lower() in ['yes', 'y', '']:
-                        deselect_world_atoms(unavailable)
+                        sisyphus.portageapi.deselect_world_atoms(unavailable)
                         sisyphus.depsolve.start()
                         bin_list, src_list, is_missing, is_vague, need_cfg, unavailable = pickle.load(
                             open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_worlddeps.pickle"), "rb"))

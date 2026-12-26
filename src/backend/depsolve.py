@@ -3,13 +3,12 @@
 import animation
 import os
 import pickle
-import portage
-import portage._sets
 import re
 import signal
 import subprocess
 import sys
 import sisyphus.getfs
+import sisyphus.portageapi
 
 
 def sigint_handler(signal, frame):
@@ -17,55 +16,6 @@ def sigint_handler(signal, frame):
 
 
 signal.signal(signal.SIGINT, sigint_handler)
-
-
-def get_portage_context():
-    trees = portage.create_trees()
-    root_config = trees[portage.root]
-    portdb = root_config["porttree"].dbapi
-    bintree = root_config["bintree"]
-    bintree.populate(getbinpkgs=True)
-    bindb = bintree.dbapi
-    return trees, root_config, portdb, bindb
-
-
-def get_unavailable_world_atoms(trees, root_config, portdb, bindb):
-    setconfig = portage._sets.load_default_config(
-        root_config["vartree"].settings, root_config
-    )
-    world_atoms = setconfig.getSetAtoms("world")
-
-    unavailable = []
-    for atom in sorted(world_atoms, key=str):
-        visible_ebuilds = portdb.xmatch("match-visible", atom)
-        visible_binpkgs = bindb.match(atom)
-        if not visible_ebuilds and not visible_binpkgs:
-            unavailable.append(str(atom))
-
-    return unavailable
-
-
-def check_pkgs(pkgname, portdb, bindb):
-    is_missing = 0
-    is_vague = 0
-
-    for pkg in pkgname:
-        try:
-            portdb.xmatch("match-all", pkg)
-            bindb.match(pkg)
-        except portage.exception.AmbiguousPackageName:
-            is_vague = 1
-            continue
-        except portage.exception.InvalidAtom:
-            is_missing = 1
-            continue
-
-        visible_ebuilds = portdb.xmatch("match-visible", pkg)
-        visible_binpkgs = bindb.match(pkg)
-        if not visible_ebuilds and not visible_binpkgs:
-            is_missing = 1
-
-    return is_missing, is_vague
 
 
 @animation.wait('resolving dependencies')
@@ -77,10 +27,11 @@ def start(pkgname=None, nodeps=False, onlydeps=False):
     need_cfg = 0
     unavailable = []
 
-    trees, root_config, portdb, bindb = get_portage_context()
+    root_config, portdb, bindb = sisyphus.portageapi.get_context()
 
     if pkgname:
-        is_missing, is_vague = check_pkgs(pkgname, portdb, bindb)
+        is_missing, is_vague = sisyphus.portageapi.check_pkgs(
+            pkgname, portdb, bindb)
         if is_missing or is_vague:
             pickle.dump([bin_list, src_list, is_missing, is_vague, need_cfg], open(
                 os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgdeps.pickle"), "wb"))
@@ -96,8 +47,8 @@ def start(pkgname=None, nodeps=False, onlydeps=False):
         if onlydeps:
             args.append('--onlydeps')
     else:
-        unavailable = get_unavailable_world_atoms(
-            trees, root_config, portdb, bindb)
+        unavailable = sisyphus.portageapi.get_unavailable_world_atoms(
+            root_config, portdb, bindb)
         args = ['--quiet', '--update', '--deep', '--newuse', '--pretend', '--getbinpkg', '--rebuilt-binaries',
                 '--backtrack=100', '--with-bdeps=y', '--misspell-suggestion=n', '--fuzzy-search=n', '@world']
 

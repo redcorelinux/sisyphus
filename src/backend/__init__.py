@@ -10,6 +10,7 @@ from .getnews import *
 from .helptexts import *
 from .pkgadd import *
 from .pkgremove import *
+from .portageapi import *
 from .purgeenv import *
 from .querydb import *
 from .recoverdb import *
