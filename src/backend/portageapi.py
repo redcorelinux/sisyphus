@@ -59,6 +59,29 @@ def check_pkgs(pkgname, portdb=None, bindb=None):
     return is_missing, is_vague
 
 
+def check_installed_pkgs(pkgname):
+    trees = portage.create_trees()
+    vardb = trees[portage.root]["vartree"].dbapi
+
+    is_installed = 1
+    is_vague = 0
+
+    for pkg in pkgname:
+        try:
+            matches = vardb.match(pkg)
+        except portage.exception.AmbiguousPackageName:
+            is_vague = 1
+            continue
+        except portage.exception.InvalidAtom:
+            is_installed = 0
+            continue
+
+        if not matches:
+            is_installed = 0
+
+    return is_installed, is_vague
+
+
 def deselect_world_atoms(atoms):
     trees = portage.create_trees()
     root_config = trees[portage.root]
