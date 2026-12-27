@@ -89,7 +89,8 @@ def start(pkgname, ask=False, ebuild=False, oneshot=False, nodeps=False, onlydep
             open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgdeps.pickle"), "rb"))
 
     if is_vague != 0:  # catch ambiguous packages
-        p_exe = subprocess.Popen(['emerge'] + nogo_args + list(pkgname))
+        vague_args = [arg for arg in nogo_args if arg != '--quiet']
+        p_exe = subprocess.Popen(['emerge'] + vague_args + list(pkgname))
         try:
             p_exe.wait()
         except KeyboardInterrupt:

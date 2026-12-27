@@ -77,9 +77,10 @@ def start(pkgname, ask=False, depclean=False, gfx_ui=False, unmerge=False):
             open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgrevdeps.pickle"), "rb"))
 
     if is_vague != 0:  # catch ambiguous packages
+        vague_args = [arg for arg in args if arg != '--quiet']
         if unmerge:
             p_exe = subprocess.Popen(
-                ['emerge'] + args + ['--pretend'] + list(pkgname))
+                ['emerge'] + vague_args + ['--pretend'] + list(pkgname))
             try:
                 p_exe.wait()
             except KeyboardInterrupt:
@@ -94,7 +95,7 @@ def start(pkgname, ask=False, depclean=False, gfx_ui=False, unmerge=False):
                 pass  # GUI always calls <category>/<pkgname>, no ambiguity
             else:
                 p_exe = subprocess.Popen(
-                    ['emerge'] + args + ['--pretend'] + list(pkgname))
+                    ['emerge'] + vague_args + ['--pretend'] + list(pkgname))
                 try:
                     p_exe.wait()
                 except KeyboardInterrupt:
