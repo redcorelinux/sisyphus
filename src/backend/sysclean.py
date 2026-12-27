@@ -10,8 +10,10 @@ import signal
 import selectors
 import subprocess
 import sys
+import time
 import sisyphus.checkenv
 import sisyphus.colsview
+import sisyphus.getfs
 import sisyphus.revdepsolve
 import sisyphus.syncdb
 import sisyphus.watchdog
@@ -63,7 +65,39 @@ def start(ask=False, depclean=False, gfx_ui=False):
         is_installed, is_needed, is_vague, rm_list = pickle.load(
             open(os.path.join(sisyphus.getfs.pkg_metadata_dir, "sisyphus_pkgrevdeps.pickle"), "rb"))
 
-    if len(rm_list) == 0:
+    if is_needed != 0:
+        if gfx_ui:
+            p_exe = subprocess.Popen(
+                ['emerge', '--depclean', '--pretend'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            atexit.register(sisyphus.watchdog.start, p_exe)
+
+            for p_out in io.TextIOWrapper(p_exe.stdout, encoding="utf-8"):
+                print(p_out.rstrip())
+
+            p_exe.wait()
+            print(
+                "\nUnable to proceed! Dependencies could not be completely resolved.")
+            for i in range(15, 0, -1):
+                print(f"Killing application in : {i} seconds!")
+                time.sleep(1)
+
+            os.kill(os.getpid(), signal.SIGTERM)
+        else:
+            p_exe = subprocess.Popen(['emerge', '--depclean', '--pretend'])
+            try:
+                p_exe.wait()
+            except KeyboardInterrupt:
+                p_exe.terminate()
+                try:
+                    p_exe.wait(1)
+                except subprocess.TimeoutExpired:
+                    p_exe.kill()
+                sys.exit(130)
+            print(
+                f"{Fore.RED}{Style.BRIGHT}\nUnable to proceed! Dependencies could not be completely resolved.{Style.RESET_ALL}\n")
+            sys.exit()
+
+    elif len(rm_list) == 0:
         if gfx_ui:
             print("\nThe system is clean; no orphaned packages found.\n")
         else:
