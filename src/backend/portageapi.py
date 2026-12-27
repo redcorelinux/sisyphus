@@ -41,6 +41,13 @@ def check_pkgs(pkgname, portdb=None, bindb=None):
     is_vague = 0
 
     for pkg in pkgname:
+        if "/" not in pkg:
+            all_cp = set(portdb.cp_all()) | set(bindb.cp_all())
+            matching_cp = [cp for cp in all_cp if cp.split("/")[-1] == pkg]
+            if len(matching_cp) > 1:
+                is_vague = 1
+                continue
+
         try:
             portdb.xmatch("match-all", pkg)
             bindb.match(pkg)
@@ -67,6 +74,12 @@ def check_installed_pkgs(pkgname):
     is_vague = 0
 
     for pkg in pkgname:
+        if "/" not in pkg:
+            matching_cp = [cp for cp in vardb.cp_all() if cp.split("/")[-1] == pkg]
+            if len(matching_cp) > 1:
+                is_vague = 1
+                continue
+
         try:
             matches = vardb.match(pkg)
         except portage.exception.AmbiguousPackageName:
